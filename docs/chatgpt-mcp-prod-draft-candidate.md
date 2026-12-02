@@ -187,6 +187,17 @@ autenticada posterior de `post_list` desde ChatGPT también devolvió
 un error interno. La instalación cerrada permanece bloqueada hasta
 identificar la causa y recuperar la línea base del lector.
 
+El diagnóstico del origen identificó `SQLITE_CANTOPEN` (código
+SQLite 14) en `app/core.php:67`. El usuario de PHP-FPM
+`www-data` tenía lectura y escritura sobre la base principal,
+pero carecía de acceso a los archivos `-wal` y `-shm`. Tras el
+ajuste de permisos autorizado sobre esos dos archivos, los
+metadatos devolvieron HTTP 200 y el MCP rechazó una petición
+anónima con HTTP 401. Una consulta autenticada `post_list`
+desde ChatGPT devolvió el artículo publicado esperado. La línea
+base de lectura quedó restablecida y la instalación cerrada
+puede reintentarse con la misma candidata validada.
+
 ## Riesgos pendientes
 
 La prueba de copia validó el esquema y los datos observados con la
