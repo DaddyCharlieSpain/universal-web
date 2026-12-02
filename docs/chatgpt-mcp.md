@@ -720,3 +720,12 @@ conectar ChatGPT, comprobar que el panel y las rutas privadas
 siguen bajo Cloudflare Access. La prueba puede detenerse cerrando
 las rutas MCP, deshabilitando el endpoint y revocando el cliente
 de prueba. No se requiere cambiar DNS, Pages ni el publicador.
+
+#### Activación de origen del catálogo publicado
+
+El 2 de diciembre, Contabo validó la activación `70c1b96`: metadatos
+404 antes de habilitar, 200 con solo `uw:read` después y MCP 401
+sin token. El instalador conservó la configuración anterior de Nginx.
+El catálogo pasó con una copia aislada de SQLite productiva. El vínculo
+local de solo lectura usa la fila 2 y no cambió `site_publish`.
+La validación de Cloudflare Access y la conexión OAuth siguen pendientes.
