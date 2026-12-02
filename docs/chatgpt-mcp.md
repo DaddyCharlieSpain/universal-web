@@ -664,3 +664,13 @@ solo devuelve las cuatro operaciones autorizadas. Probar que
 `/admin/` y las rutas privadas siguen bajo Access y que tanto
 el origen como Cloudflare rechazan rutas no permitidas. No
 aplicar una excepción general al host.
+
+El 2 de diciembre, el administrador ejecutó el preflight `b5a8bdf`
+en Contabo. El archivo `theme.tar.gz` del tema activo se comparó
+con el origen y pasó la comprobación SHA-256. Se conservó en un
+directorio privado fuera del árbol web. Nginx y PHP-FPM estaban
+activos. PHP CLI 8.3.6 tenía cURL, PDO SQLite y mbstring.
+El resultado complementa la copia R2 `2026-12-02_03-00-01`.
+Quedan pendientes la identidad OAuth y su recorrido HTTPS de
+producción, y la confirmación visual de la acción de rollback
+de Pages para `00fb5df1`.
