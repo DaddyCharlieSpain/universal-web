@@ -1,0 +1,29 @@
+name: MCP draft pilot isolated tests
+
+on:
+  push:
+    branches: [ops/chatgpt-mcp-integration]
+    paths:
+      - app/mcp-draft-pilot.php
+      - ops/contabo/mcp-draft-pilot*
+      - tests/mcp-draft-pilot*
+      - .github/workflows/mcp-draft-pilot.yml
+
+permissions:
+  contents: read
+
+jobs:
+  isolated-sqlite:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Install PHP extensions
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends php8.3-cli php8.3-sqlite3 php8.3-mbstring php8.3-curl
+      - name: Run isolated pilot with loopback only
+        run: |
+          sudo unshare --net bash -c 'ip link set lo up && exec runuser -u "$1" -- bash tests/mcp-draft-pilot.sh /usr/bin/php8.3' _ "$(id -un)"
