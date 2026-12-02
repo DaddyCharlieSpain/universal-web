@@ -180,6 +180,13 @@ La instalación cerrada no aplica la migración ni crea identidades,
 credenciales o borradores. La ejecución en Contabo y sus resultados
 deben registrarse separadamente.
 
+El primer intento no pasó la línea base del lector. La consulta de
+metadatos en el origen devolvió HTTP 500 antes de validar o cambiar
+Nginx y antes de instalar los archivos del piloto. La consulta
+autenticada posterior de `post_list` desde ChatGPT también devolvió
+un error interno. La instalación cerrada permanece bloqueada hasta
+identificar la causa y recuperar la línea base del lector.
+
 ## Riesgos pendientes
 
 La prueba de copia validó el esquema y los datos observados con la
