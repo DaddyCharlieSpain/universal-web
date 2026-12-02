@@ -181,7 +181,7 @@ function mcp_pilot_authorized(array $cfg, array $claims, int $now): bool
         && mcp_pilot_binding($cfg) !== null;
 }
 
-function mcp_pilot_handle(string $path, string $method, array $cfg, callable $introspect = 'mcp_chatgpt_introspect'): void
+function mcp_pilot_handle(string $path, string $method, array $cfg): void
 {
     header('Cache-Control: no-store');
     header('X-Content-Type-Options: nosniff');
@@ -213,7 +213,7 @@ function mcp_pilot_handle(string $path, string $method, array $cfg, callable $in
             json_response(['error' => 'Too many requests'], 429);
             return;
         }
-        $claims = $introspect($cfg, $match[1]);
+        $claims = mcp_chatgpt_introspect($cfg, $match[1]);
         if ($claims === null) {
             error_log('[universal-web mcp pilot] introspection unavailable');
             json_response(['error' => 'Authorization service unavailable'], 503);
