@@ -131,6 +131,7 @@ expect(count($successes) === 1 && count($errors) === 1
     && str_contains(reset($errors)['error']['message'], 'Conflicto de revisión'), 'One concurrent update and one conflict');
 $post = success(pilotCall($cfg, 'draft_get', ['id' => $id]));
 expect($post['revision'] === 2 && $post['content'] === '# Markdown'
+    && in_array($post['title'], ['Editor A', 'Editor B'], true)
     && $post['seo']->title === 'SEO' && $post['seo']->description === 'Descripción', 'Markdown and partial SEO retained');
 expect(success(pilotCall($cfg, 'draft_create', $request))['revision'] === 2, 'Retry after edit returns current revision');
 
@@ -156,6 +157,9 @@ expect($before === row('SELECT * FROM posts WHERE id = ?', [$id]), 'Failed write
 expect(val('SELECT revision FROM mcp_pilot_drafts WHERE post_id = ?', [$id]) === 3, 'Revision rolled back');
 db()->exec('DROP TRIGGER reject_pilot_audit');
 
+$updated = success(pilotCall($cfg, 'draft_update', ['id' => $id, 'revision' => 3, 'content' => "## Segunda revisión\n\nTexto sintético."]));
+expect($updated['revision'] === 4 && $updated['content'] === "## Segunda revisión\n\nTexto sintético."
+    && $updated['title'] === 'Edición del CMS' && $updated['seo']->description === 'Descripción', 'Markdown-only patch preserves title and SEO');
 $snapshot = $fixture . '/pilot-recovery.sqlite';
 q('VACUUM INTO ?', [$snapshot]);
 $recovered = new PDO('sqlite:' . $snapshot, null, null, [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
@@ -163,14 +167,14 @@ $stmt = $recovered->prepare('SELECT p.title, p.content, p.status, d.revision
     FROM posts p JOIN mcp_pilot_drafts d ON d.post_id = p.id WHERE p.id = ?');
 $stmt->execute([$id]);
 expect($stmt->fetch(PDO::FETCH_ASSOC) === [
-    'title' => 'Edición del CMS', 'content' => '# Markdown', 'status' => 'draft', 'revision' => 3,
+    'title' => 'Edición del CMS', 'content' => "## Segunda revisión\n\nTexto sintético.", 'status' => 'draft', 'revision' => 4,
 ], 'Isolated recovery preserves content, ownership and revision');
 expect($recovered->query('PRAGMA integrity_check')->fetchAll(PDO::FETCH_COLUMN) === ['ok'], 'Recovery integrity');
 expect($recovered->query('PRAGMA foreign_key_check')->fetchAll() === [], 'Recovery foreign keys');
 
 q("UPDATE posts SET status = 'published', published_at = ? WHERE id = ?", [now(), $id]);
 q("UPDATE posts SET status = 'draft', published_at = NULL WHERE id = ?", [$id]);
-expect(isset(pilotCall($cfg, 'draft_update', ['id' => $id, 'revision' => 5, 'title' => 'Denied'])['error']), 'Prior publication is permanent');
+expect(isset(pilotCall($cfg, 'draft_update', ['id' => $id, 'revision' => 6, 'title' => 'Denied'])['error']), 'Prior publication is permanent');
 q('DELETE FROM posts WHERE id = ?', [$id]);
 expect(isset(pilotCall($cfg, 'draft_create', $request)['error']), 'Deleted draft key cannot recreate it');
 
@@ -181,7 +185,7 @@ expect(mcp_chatgpt_binding(['token_id' => $readId] + $cfg) !== null, 'Other bind
 expect(rows('SELECT * FROM site_publish ORDER BY site_id') === $publisher, 'Publisher rows unchanged');
 expect(rows($outsideQuery, $outsideIds) === $outside && rows('SELECT * FROM pages ORDER BY id') === $pages, 'Unrelated content unchanged');
 expect(val("SELECT COUNT(*) FROM audit_log WHERE action = 'mcp.pilot.create' AND actor_id = ?", [$pilotId]) === 1, 'One audited create');
-expect(val("SELECT COUNT(*) FROM audit_log WHERE action = 'mcp.pilot.update' AND actor_id = ?", [$pilotId]) === 1, 'One audited update');
+expect(val("SELECT COUNT(*) FROM audit_log WHERE action = 'mcp.pilot.update' AND actor_id = ?", [$pilotId]) === 2, 'Only accepted updates audited in SQLite');
 expect(val("SELECT COUNT(*) FROM audit_log WHERE action = 'mcp.pilot.replay' AND actor_id = ?", [$pilotId]) === 2, 'Retry audit');
 expect(db()->query('PRAGMA integrity_check')->fetchAll(PDO::FETCH_COLUMN) === ['ok'], 'SQLite integrity');
 expect(db()->query('PRAGMA foreign_key_check')->fetchAll() === [], 'SQLite foreign keys');
