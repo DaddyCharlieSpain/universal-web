@@ -2,11 +2,14 @@ name: MCP draft pilot isolated tests
 
 on:
   push:
-    branches: [ops/chatgpt-mcp-integration]
+    branches: [ops/chatgpt-mcp-integration, ops/chatgpt-mcp-prod-draft-candidate]
     paths:
       - app/mcp-draft-pilot.php
+      - app/bootstrap.php
       - ops/contabo/mcp-draft-pilot*
+      - ops/contabo/mcp-prod-draft*
       - tests/mcp-draft-pilot*
+      - tests/mcp-prod-draft*
       - .github/workflows/mcp-draft-pilot.yml
 
 permissions:
@@ -27,3 +30,6 @@ jobs:
       - name: Run isolated pilot with loopback only
         run: |
           sudo unshare --net bash -c 'ip link set lo up && exec runuser -u "$1" -- bash tests/mcp-draft-pilot.sh /usr/bin/php8.3' _ "$(id -un)"
+      - name: Verify the production profile with a synthetic SQLite copy
+        run: |
+          sudo unshare --net runuser -u "$(id -un)" -- bash tests/mcp-prod-draft-fixture.sh /usr/bin/php8.3

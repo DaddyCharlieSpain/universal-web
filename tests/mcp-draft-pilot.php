@@ -3,9 +3,15 @@ declare(strict_types=1);
 
 $fixture = getenv('UW_DATA');
 $worker = ($argv[1] ?? '') === 'worker';
-if (PHP_SAPI !== 'cli' || !$fixture || !is_dir($fixture) || !$worker && count(scandir($fixture)) !== 2) {
+$production = getenv('UW_PILOT_PRODUCTION_COPY') === '1';
+$privateDirectory = $fixture && realpath($fixture) === $fixture && basename($fixture) === 'data'
+    && preg_match('/^uw-mcp-prod-draft-check\.[a-zA-Z0-9]+$/D', basename(dirname($fixture)))
+    && realpath($fixture . '/universal.sqlite') === $fixture . '/universal.sqlite';
+if (PHP_SAPI !== 'cli' || !$fixture || !is_dir($fixture) || ($production && !$privateDirectory)
+    || (!$production && !$worker && count(scandir($fixture)) !== 2)) {
     throw new RuntimeException('Set UW_DATA to a fresh empty fixture directory.');
 }
+if ($production) define('UW_SKIP_SCHEMA_MIGRATION', true);
 require dirname(__DIR__) . '/app/bootstrap.php';
 require dirname(__DIR__) . '/app/mcp-draft-pilot.php';
 
@@ -23,7 +29,7 @@ function pilotCall(array $cfg, string $name, array $arguments): array
 function success(array $reply): array
 {
     if (!isset($reply['result']['structuredContent']['post'])) {
-        throw new RuntimeException('Expected draft result: ' . json_enc($reply));
+        throw new RuntimeException('Expected synthetic draft result.');
     }
     return $reply['result']['structuredContent']['post'];
 }
@@ -64,31 +70,44 @@ function race(array $cfg, string $tool, array $first, array $second): array
     return $replies;
 }
 
-$installed = uw_install([
-    'site_name' => 'Universal Web MCP Lab', 'domain' => 'localhost',
-    'admin_name' => 'Synthetic', 'admin_email' => 'test@example.invalid',
-    'admin_password' => bin2hex(random_bytes(20)), 'timezone' => 'UTC',
-]);
-$site = $installed['site'];
+if ($production) {
+    expect(UW_VERSION === '0.5.1' && UW_SCHEMA === 15
+        && (int) val("SELECT value FROM meta WHERE key = 'schema_version'") === 15, 'Production schema mismatch');
+    $site = site_by_id((int) val('SELECT id FROM sites WHERE slug = ?', [MCP_PILOT_PRODUCTION_SITE]));
+    $originalPosts = rows('SELECT * FROM posts ORDER BY id');
+    $maxOriginalId = (int) val('SELECT COALESCE(MAX(id), 0) FROM posts');
+    $originalPublisher = rows('SELECT * FROM site_publish ORDER BY site_id');
+} else {
+    $site = uw_install([
+        'site_name' => 'Universal Web MCP Lab', 'domain' => 'localhost',
+        'admin_name' => 'Synthetic', 'admin_email' => 'test@example.invalid',
+        'admin_password' => bin2hex(random_bytes(20)), 'timezone' => 'UTC',
+    ])['site'];
+}
+expect(($site['slug'] ?? null) === ($production ? MCP_PILOT_PRODUCTION_SITE : MCP_PILOT_SITE), 'Pilot site guard');
 $siteId = (int) $site['id'];
-expect($site['slug'] === MCP_PILOT_SITE, 'Staging site guard');
 $svc = new SiteService($site);
 db()->exec(file_get_contents(dirname(__DIR__) . '/ops/contabo/mcp-draft-pilot.sql'));
-$user = insert('users', ['email' => 'pilot@example.invalid', 'name' => 'Pilot fixture',
+$unique = bin2hex(random_bytes(6));
+$user = insert('users', ['email' => "pilot-$unique@example.invalid", 'name' => 'Pilot fixture',
     'password_hash' => '!', 'created_at' => now()]);
 insert('site_users', ['site_id' => $siteId, 'user_id' => $user, 'role' => 'editor']);
 $binding = ['site_id' => $siteId, 'scopes' => 'read', 'created_by' => $user, 'created_at' => now(), 'prefix' => 'oauth'];
-$pilotId = insert('tokens', ['name' => MCP_PILOT_BINDING, 'token_hash' => bin2hex(random_bytes(32))] + $binding);
+$pilotId = insert('tokens', ['name' => $production ? MCP_PILOT_PRODUCTION_BINDING : MCP_PILOT_BINDING,
+    'token_hash' => bin2hex(random_bytes(32))] + $binding);
 $readId = insert('tokens', ['name' => 'Read-only fixture', 'token_hash' => bin2hex(random_bytes(32))] + $binding);
-$example = require dirname(__DIR__) . '/ops/contabo/mcp-draft-pilot.config.example.php';
-expect(mcp_pilot_config($example) === null, 'Example disabled');
+$exampleFile = $production ? 'mcp-prod-draft.config.example.php' : 'mcp-draft-pilot.config.example.php';
+$example = require dirname(__DIR__) . '/ops/contabo/' . $exampleFile;
+expect(mcp_pilot_config($example, $production) === null, 'Example disabled');
 $config = ['enabled' => true, 'token_id' => $pilotId, 'introspection_secret' => 'synthetic-only', 'subject' => 'pilot-subject'] + $example;
-$cfg = mcp_pilot_config($config);
+$cfg = mcp_pilot_config($config, $production);
 expect(is_array($cfg), 'Pilot configuration');
-expect(mcp_pilot_config(['client_id' => 'chatgpt-uw-prod'] + $config) === null, 'Production client configuration blocked');
+expect(mcp_pilot_config(['client_id' => 'chatgpt-uw-prod'] + $config, $production) === null, 'Read client configuration blocked');
+expect(mcp_pilot_config($config, !$production) === null, 'Other environment configuration blocked');
 $now = time();
 $claims = ['iss' => $cfg['issuer'], 'sub' => $cfg['subject'], 'client_id' => $cfg['client_id'],
-    'aud' => [$cfg['resource']], 'exp' => $now + 30, 'active' => true, 'scope' => implode(' ', mcp_pilot_scopes())];
+    'aud' => [$cfg['resource']], 'exp' => $now + 30, 'active' => true, 'scope' => implode(' ', mcp_pilot_scopes($cfg))];
+expect(mcp_pilot_scopes($cfg) === ['uw:read', $production ? 'uw:drafts:pilot' : 'uw:drafts:write'], 'Environment-specific scope');
 expect(mcp_pilot_authorized($cfg, $claims, $now), 'Pilot claims accepted');
 foreach ([
     ['scope' => 'uw:read'], ['client_id' => 'chatgpt-uw-staging'], ['sub' => 'different'],
@@ -98,11 +117,16 @@ foreach ([
     expect(!mcp_pilot_authorized($cfg, $changed + $claims, $now), 'Rejected claim: ' . array_key_first($changed));
 }
 expect(!mcp_pilot_authorized(['token_id' => $readId] + $cfg, $claims, $now), 'Read binding cannot authorize pilot');
+if ($production) {
+    expect(!mcp_pilot_authorized($cfg, ['scope' => 'uw:read uw:drafts:write'] + $claims, $now), 'Staging scope blocked');
+}
 
-$foreignDraft = $svc->savePost(['title' => 'Borrador ajeno']);
-$published = $svc->savePost(['title' => 'Publicado sintético', 'status' => 'published']);
-$scheduled = $svc->savePost(['title' => 'Programado sintético', 'status' => 'published', 'published_at' => '2099-01-01 00:00:00']);
-q("INSERT INTO site_publish (site_id, config, dirty) VALUES (?, ?, 0)
+$foreignDraft = $svc->savePost(['title' => 'Borrador ajeno ' . $unique], draftOnly: true);
+$published = $svc->savePost(['title' => 'Publicado sintético ' . $unique], draftOnly: true);
+$scheduled = $svc->savePost(['title' => 'Programado sintético ' . $unique], draftOnly: true);
+q("UPDATE posts SET status = 'published', published_at = ? WHERE id = ?", [now(), $published['id']]);
+q("UPDATE posts SET status = 'published', published_at = ? WHERE id = ?", ['2099-01-01 00:00:00', $scheduled['id']]);
+if (!$production) q("INSERT INTO site_publish (site_id, config, dirty) VALUES (?, ?, 0)
     ON CONFLICT(site_id) DO UPDATE SET config = excluded.config, dirty = 0",
     [$siteId, json_enc(['mode' => 'static', 'auto_publish' => true, 'target' => 'download'])]);
 $publisher = rows('SELECT * FROM site_publish ORDER BY site_id');
@@ -113,7 +137,7 @@ $pages = rows('SELECT * FROM pages ORDER BY id');
 $list = mcp_pilot_dispatch($cfg, ['jsonrpc' => '2.0', 'id' => 1, 'method' => 'tools/list']);
 expect(array_column($list['result']['tools'], 'name') === ['draft_create', 'draft_get', 'draft_update'], 'Exact tool allowlist');
 
-$request = ['title' => 'Piloto sintético', 'content' => '# Markdown', 'seo' => ['title' => 'SEO', 'noindex' => true],
+$request = ['title' => 'Piloto sintético ' . $unique, 'content' => '# Markdown', 'seo' => ['title' => 'SEO', 'noindex' => true],
     'request_key' => 'synthetic-key-0001'];
 [$first, $second] = race($cfg, 'draft_create', $request, array_reverse($request, true));
 $post = success($first);
@@ -183,6 +207,11 @@ expect(!mcp_pilot_authorized($cfg, $claims, $now), 'Local revocation rejects val
 expect(isset(pilotCall($cfg, 'draft_create', ['request_key' => 'synthetic-key-0002'] + $request)['error']), 'Local revocation checked inside the transaction');
 expect(mcp_chatgpt_binding(['token_id' => $readId] + $cfg) !== null, 'Other binding survives revocation');
 expect(rows('SELECT * FROM site_publish ORDER BY site_id') === $publisher, 'Publisher rows unchanged');
+if ($production) {
+    expect(rows('SELECT * FROM posts WHERE id <= ? ORDER BY id', [$maxOriginalId]) === $originalPosts, 'Production snapshot posts unchanged');
+    expect($publisher === $originalPublisher, 'Production snapshot publisher unchanged');
+    echo "Production snapshot original posts and publisher unchanged\n";
+}
 expect(rows($outsideQuery, $outsideIds) === $outside && rows('SELECT * FROM pages ORDER BY id') === $pages, 'Unrelated content unchanged');
 expect(val("SELECT COUNT(*) FROM audit_log WHERE action = 'mcp.pilot.create' AND actor_id = ?", [$pilotId]) === 1, 'One audited create');
 expect(val("SELECT COUNT(*) FROM audit_log WHERE action = 'mcp.pilot.update' AND actor_id = ?", [$pilotId]) === 2, 'Only accepted updates audited in SQLite');

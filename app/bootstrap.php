@@ -38,7 +38,7 @@ require UW_ROOT . '/app/install.php';
 
 date_default_timezone_set((string) config('timezone', 'Europe/Madrid'));
 mb_internal_encoding('UTF-8');
-if (is_installed()) ensure_schema();
+if ((!defined('UW_SKIP_SCHEMA_MIGRATION') || UW_SKIP_SCHEMA_MIGRATION !== true) && is_installed()) ensure_schema();
 
 /** Usuario del panel con sesión iniciada (requiere session_start_safe()). */
 function current_user(): ?array

@@ -1,0 +1,8 @@
+# Prepared only. No wildcard, existing MCP or administration routes belong here.
+location = /mcp/draft-pilot {
+    include /etc/nginx/snippets/uw-mcp-prod-draft-fastcgi.inc;
+}
+
+location = /.well-known/oauth-protected-resource/mcp/draft-pilot {
+    include /etc/nginx/snippets/uw-mcp-prod-draft-fastcgi.inc;
+}
