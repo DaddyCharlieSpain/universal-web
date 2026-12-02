@@ -162,6 +162,24 @@ fuera de esta operación.
    rollback de Pages. Una restauración de datos requiere una decisión
    separada y una referencia de las escrituras posteriores.
 
+## Instalación cerrada autorizada
+
+La revisión `9b2d4269c11aab1d0552daaf334747dbf7ebfdd2` proporciona el instalador
+`ops/contabo/mcp-prod-draft-install-closed.sh`. Recibe un archivo
+`git archive` de la candidata validada, verifica el identificador de
+commit y la huella de la aplicación activa, e instala únicamente una
+release inmutable, la configuración privada deshabilitada y las dos
+ubicaciones exactas en Nginx. Comprueba 404 para el piloto y sus
+metadatos en el origen, compara antes y después los metadatos de
+lectura y verifica su 401 anónimo, además de comparar el estado
+anónimo del panel y comprobar que el piloto queda cerrado también
+desde el acceso público. El instalador conserva la copia anterior
+de Nginx y la repone si falla una comprobación.
+
+La instalación cerrada no aplica la migración ni crea identidades,
+credenciales o borradores. La ejecución en Contabo y sus resultados
+deben registrarse separadamente.
+
 ## Riesgos pendientes
 
 La prueba de copia validó el esquema y los datos observados con la
