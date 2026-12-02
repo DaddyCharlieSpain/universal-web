@@ -82,6 +82,7 @@ location = $path {
     client_max_body_size 64k;
     include fastcgi_params;
     fastcgi_cache off;
+    fastcgi_intercept_errors off;
     fastcgi_param SCRIPT_FILENAME /opt/universal-web-mcp-prod/endpoint.php;
     fastcgi_param HTTP_AUTHORIZATION \$http_authorization;
     fastcgi_pass unix:/run/php/php8.3-fpm.sock;
@@ -98,18 +99,29 @@ curl_origin() {
 }
 endpoint="https://$host/mcp/chatgpt"
 metadata="https://$host/.well-known/oauth-protected-resource/mcp/chatgpt"
-test "$(curl_origin -o /dev/null -w '%{http_code}' "$metadata")" = 404
+disabled_code=
+for _ in $(seq 1 8); do
+  disabled_code=$(curl_origin -o /dev/null -w '%{http_code}' "$metadata") || disabled_code=unavailable
+  if [ "$disabled_code" = 404 ]; then break; fi
+  sleep 1
+done
+printf 'prod_origin_disabled_http=%s\n' "$disabled_code"
+test "$disabled_code" = 404
 
 install -m 0640 -o root -g www-data /dev/null "$marker"
-curl_origin -f "$metadata" | python3 -c '
+enabled_code=$(curl_origin -o "$backup/metadata.json" -w '%{http_code}' "$metadata")
+printf 'prod_origin_enabled_metadata_http=%s\n' "$enabled_code"
+test "$enabled_code" = 200
+python3 -c '
 import json, sys
 d = json.load(sys.stdin)
 assert d["resource"] == "https://cms.carlosbarcelo.es/mcp/chatgpt"
 assert d["authorization_servers"] == ["https://cms.carlosbarcelo.es/oidc-prod/realms/uw-mcp-prod"]
 assert d["scopes_supported"] == ["uw:read"]
 print("prod_origin_metadata=OK scope=uw:read")
-'
+' < "$backup/metadata.json"
 code=$(curl_origin -D "$backup/anonymous.headers" -o /dev/null -w '%{http_code}'   -H 'Content-Type: application/json' --data '{"jsonrpc":"2.0","id":1,"method":"tools/list"}' "$endpoint")
+printf 'prod_origin_anonymous_http=%s\n' "$code"
 test "$code" = 401
 grep -Eiq '^WWW-Authenticate: Bearer .*resource_metadata=' "$backup/anonymous.headers"
 curl_origin -f "https://$host/.well-known/oauth-authorization-server/oidc-prod/realms/uw-mcp-prod" |
