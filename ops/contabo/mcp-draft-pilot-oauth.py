@@ -3,7 +3,7 @@
 from contextlib import closing
 from hashlib import sha256
 from html.parser import HTMLParser
-from http.cookiejar import CookieJar
+from http.cookiejar import CookieJar, DefaultCookiePolicy
 import base64
 import json
 import os
@@ -31,6 +31,13 @@ CLIENT = "chatgpt-uw-draft-pilot-staging"
 SCOPES = "uw:read uw:drafts:write"
 CALLBACK = "http://127.0.0.1:18939/oauth-pilot-callback"
 PROTOCOL = f"{ISSUER}/protocol/openid-connect"
+KEYCLOAK_LOOPBACK = "http://127.0.0.1:8180"
+AUTH_HOST = urlsplit(ISSUER).hostname
+PROXY_HEADERS = {
+    "Host": AUTH_HOST, "X-Forwarded-Host": AUTH_HOST,
+    "X-Forwarded-Proto": "https", "X-Forwarded-Port": "443",
+}
+FORM_HEADERS = {**PROXY_HEADERS, "Content-Type": "application/x-www-form-urlencoded"}
 
 
 class LoginForm(HTMLParser):
@@ -48,39 +55,64 @@ def b64url(value):
     return base64.urlsafe_b64encode(value).decode().rstrip("=")
 
 
+def loopback(public_uri):
+    require(public_uri.startswith(ISSUER + "/"), "oauth_unexpected_realm")
+    uri = urlsplit(public_uri)
+    return KEYCLOAK_LOOPBACK + uri.path + ("?" + uri.query if uri.query else "")
+
+
+def open_step(browser, req):
+    try:
+        return browser.open(req, timeout=10)
+    except HTTPError as error:
+        return error
+
+
+def oauth_error(fields):
+    error = fields.get("error")
+    if error in ("invalid_request", "invalid_scope", "invalid_client", "invalid_grant",
+                 "login_required", "access_denied", "unauthorized_client", "invalid_target"):
+        return error
+    return "other" if error else "-"
+
+
 def issue(username, password, client_secret):
-    browser = build_opener(ProxyHandler({}), HTTPCookieProcessor(CookieJar()), COMMON["NoRedirect"]())
+    # Keycloak sees its usual HTTPS origin via the trusted local proxy headers.
+    # This opener only delivers requests to loopback and never follows redirects.
+    cookies = CookieJar(policy=DefaultCookiePolicy(secure_protocols=("http",)))
+    browser = build_opener(ProxyHandler({}), HTTPCookieProcessor(cookies), COMMON["NoRedirect"]())
     state, verifier = secrets.token_urlsafe(24), secrets.token_urlsafe(48)
     auth_uri = PROTOCOL + "/auth?" + urlencode({
         "client_id": CLIENT, "redirect_uri": CALLBACK, "response_type": "code",
         "scope": "openid " + SCOPES, "state": state, "resource": RESOURCE,
         "code_challenge_method": "S256", "code_challenge": b64url(sha256(verifier.encode()).digest()),
     })
-    with browser.open(auth_uri, timeout=10) as response:
-        require(response.status == 200 and response.geturl().startswith(PROTOCOL + "/auth?"), "login_page_unexpected")
+    with closing(open_step(browser, Request(loopback(auth_uri), headers=PROXY_HEADERS))) as response:
+        log("authorization_login_page", transport="loopback", http=response.status)
+        require(response.status == 200, "keycloak_login_page_unexpected")
         form = LoginForm()
         form.feed(response.read(262144).decode())
     require(bool(form.action), "keycloak_login_form_missing")
     action = urljoin(auth_uri, form.action)
     require(action.startswith(ISSUER + "/login-actions/authenticate?"), "keycloak_login_action_unexpected")
-    req = Request(action, data=urlencode({"username": username, "password": password}).encode(),
-                  headers={"Content-Type": "application/x-www-form-urlencoded"})
-    try:
-        result = browser.open(req, timeout=10)
-    except HTTPError as error:
-        result = error
-    with closing(result):
+    req = Request(loopback(action), data=urlencode({"username": username, "password": password}).encode(),
+                  headers=FORM_HEADERS)
+    with closing(open_step(browser, req)) as result:
         destination = result.headers.get("Location", "")
-        require(result.status in (302, 303) and destination.startswith(CALLBACK + "?"), "disposable_login_not_completed")
+        callback = destination.startswith(CALLBACK + "?")
+        log("authorization_login_submit", transport="loopback", http=result.status, callback=callback)
+        require(result.status in (302, 303) and callback, "disposable_login_not_completed")
     fields = parse_qs(urlsplit(destination).query)
+    if "error" in fields:
+        log("authorization_callback", oauth_error=oauth_error({"error": fields["error"][0]}))
     require(fields.get("state") == [state] and len(fields.get("code", [])) == 1, "oauth_callback_invalid")
     require(fields.get("iss", [ISSUER]) == [ISSUER], "oauth_callback_issuer_invalid")
-    status, payload = request(PROTOCOL + "/token", urlencode({
+    status, payload = request(loopback(PROTOCOL + "/token"), urlencode({
         "grant_type": "authorization_code", "client_id": CLIENT, "client_secret": client_secret,
         "code": fields["code"][0], "redirect_uri": CALLBACK, "code_verifier": verifier, "resource": RESOURCE,
-    }).encode(), {"Content-Type": "application/x-www-form-urlencoded"})
+    }).encode(), FORM_HEADERS)
     token = payload.get("access_token")
-    log("authorization_code", pkce="S256", http=status)
+    log("authorization_code", transport="loopback", pkce="S256", http=status, oauth_error=oauth_error(payload))
     require(status == 200 and isinstance(token, str), "authorization_code_exchange_failed")
     return token
 
@@ -211,11 +243,16 @@ def main():
             else:
                 raise RuntimeError("pilot_loopback_not_ready")
 
-            def inspect(token):
+            def inspect(token, local=False):
                 authorization = base64.b64encode((quote_plus(RESOURCE) + ":" + quote_plus(inspection_secret)).encode()).decode()
-                return request(PROTOCOL + "/token/introspect",
+                url = PROTOCOL + "/token/introspect"
+                headers = {"Content-Type": "application/x-www-form-urlencoded", "Authorization": "Basic " + authorization}
+                if local:
+                    url = loopback(url)
+                    headers.update(PROXY_HEADERS)
+                return request(url,
                                urlencode({"token": token, "token_type_hint": "access_token"}).encode(),
-                               {"Content-Type": "application/x-www-form-urlencoded", "Authorization": "Basic " + authorization})
+                               headers)
 
             def call(token, tool, args):
                 return request(f"http://127.0.0.1:{port}{PATH}", json.dumps({
@@ -230,6 +267,10 @@ def main():
             audience_ok = RESOURCE in ([aud] if isinstance(aud, str) else aud)
             identity_ok = (claims.get("sub"), claims.get("client_id"), claims.get("iss")) == (user_id, CLIENT, ISSUER)
             log("pilot_introspection", http=status, active=claims.get("active"), audience=audience_ok, scopes=scope_ok, identity=identity_ok)
+            if status != 200:
+                local_status, local_claims = inspect(token, local=True)
+                log("pilot_introspection_loopback", http=local_status, active=local_claims.get("active"),
+                    oauth_error=oauth_error(local_claims))
             require(status == 200 and claims.get("active") is True and scope_ok and audience_ok and identity_ok,
                     "pilot_introspection_invalid")
             status, result = call(token, "draft_create", {
