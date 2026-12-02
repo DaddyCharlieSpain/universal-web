@@ -728,4 +728,82 @@ El 2 de diciembre, Contabo validó la activación `70c1b96`: metadatos
 sin token. El instalador conservó la configuración anterior de Nginx.
 El catálogo pasó con una copia aislada de SQLite productiva. El vínculo
 local de solo lectura usa la fila 2 y no cambió `site_publish`.
-La validación de Cloudflare Access y la conexión OAuth siguen pendientes.
+
+#### Lectura de producción desde ChatGPT
+
+El 2 de diciembre de 2026 ChatGPT mostró la cuenta OAuth conectada al
+servidor `https://cms.carlosbarcelo.es/mcp/chatgpt`. Tras cargar las
+herramientas, la sesión expuso `page_list`, `page_get`, `post_list` y
+`post_get`. La llamada autenticada a `post_list` con límite 20 devolvió
+un único artículo publicado, «Mi camino hacia la dirección de
+automatización: mucho más que tecnología», con ruta
+`/blog/mi-camino-direccion-automatizacion` en la web pública
+`https://carlosbarcelo.es`. El estado publicado lo impone el perfil del
+servidor. El esquema de la herramienta no pide el parámetro `status`.
+
+Antes de conectar, las comprobaciones externas devolvieron 401 sin
+token al MCP, 200 a los metadatos OAuth y OIDC, y redirección de
+Cloudflare Access para `/admin/` y el descubrimiento del realm
+`master`. Esta prueba de extremo a extremo valida una lectura
+autenticada. Las pruebas de exclusión de borradores y escritura
+corresponden al catálogo probado con la copia aislada de SQLite, y la
+caducidad y revocación reales al ensayo con credenciales desechables
+de staging.
+
+### Preparación de la fase de borradores reales
+
+Estado al 2 de diciembre de 2026. La fase está en preparación. El
+endpoint productivo fija `published_catalog=true`,
+`drafts_enabled=false` y `draft_media_enabled=false`. Además, el
+servidor fuerza el catálogo publicado fuera del laboratorio y el
+servicio de escritura solo acepta el sitio de ensayo. Mantener esos
+controles en el endpoint activo.
+
+#### Alcance propuesto para el piloto
+
+- Preparar un perfil MCP separado con cliente OAuth, usuario, audiencia,
+  vínculo local e interruptor de activación propios. Conservar
+  `uw:read` en el catálogo actual. El perfil nuevo exige
+  `uw:drafts:write` además de `uw:read` para crear y editar.
+  Probar que los tokens de ambos perfiles no son intercambiables.
+- Empezar con artículos creados por el perfil piloto. Permitir
+  consultarlos por ID y editar título, cuerpo y SEO mediante una lista
+  cerrada de campos. Identificar su procedencia en SQLite y comprobar
+  sitio, procedencia, estado de borrador, fecha nula y ausencia de
+  publicación previa dentro de la misma transacción de escritura.
+  No incluir edición de páginas, cambios de estado, adjuntos ni
+  eliminación.
+- Exigir una revisión esperada al editar para detectar cambios
+  concurrentes. Diseñar la creación con una clave de idempotencia
+  ligada al sitio y al cliente para que un reintento no duplique
+  el borrador. Auditar operación, ID, actor, revisión y campos
+  modificados sin guardar secretos ni el cuerpo del borrador en el log.
+- Revisar y, si procede, publicar los artículos desde el CMS protegido
+  por Cloudflare Access bajo el flujo editorial habitual.
+
+#### Pruebas requeridas antes de solicitar la activación
+
+1. Ejecutar el perfil candidato sobre SQLite aislada con datos
+   sintéticos, esquema 15 y publicación externa desconectada. Comprobar
+   creación, consulta y edición SEO, reintento de creación, conflicto de
+   revisión y rollback de una transacción fallida.
+2. Probar rechazos con token de lectura, token de staging, token
+   caducado o revocado y token con audiencia incorrecta. Comprobar
+   también el rechazo de cambios de estado, borrados, adjuntos,
+   artículos publicados, programados o publicados en el pasado,
+   borradores ajenos al piloto y accesos a otro sitio.
+3. Comparar las filas publicadas, `site_publish`, la actividad del
+   publicador y el despliegue activo de Pages antes y después. Verificar
+   integridad SQLite, claves foráneas y auditoría de las escrituras
+   permitidas. Confirmar que el complemento de lectura conserva sus
+   cuatro operaciones y que Access sigue protegiendo el panel.
+4. Ensayar el apagado independiente del perfil candidato y el rechazo
+   de sus credenciales tras la revocación. Probar la recuperación de los
+   borradores afectados en una copia aislada. El apagado debe conservar
+   los borradores para revisión en el CMS. Una restauración completa
+   de SQLite es una operación separada que requiere autorización.
+
+La apertura de rutas para el perfil nuevo, la emisión de credenciales
+productivas de escritura y la primera prueba que escriba un borrador
+real requieren autorización expresa. La documentación de esta fase
+no activa el perfil ni modifica el publicador.
