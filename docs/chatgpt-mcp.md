@@ -807,3 +807,131 @@ La apertura de rutas para el perfil nuevo, la emisión de credenciales
 productivas de escritura y la primera prueba que escriba un borrador
 real requieren autorización expresa. La documentación de esta fase
 no activa el perfil ni modifica el publicador.
+
+#### Candidata aislada y comprobaciones
+
+La rama `ops/chatgpt-mcp-integration` incluye el módulo
+`app/mcp-draft-pilot.php`, un router de ensayo limitado a loopback y
+una base de ejemplo independiente de staging. No se ha añadido una
+ruta al controlador del CMS ni al endpoint productivo de lectura.
+Las únicas herramientas del piloto son `draft_create`, `draft_get`
+y `draft_update`.
+
+- La clave de creación identifica una solicitud en el ámbito de sitio y
+  cliente. Un reintento con los mismos datos devuelve ese borrador y su
+  revisión actual. Con datos distintos se rechaza. Si un operador
+  elimina el borrador por otra vía, la clave queda consumida.
+- El control de revisión cubre las ediciones del CMS sobre borradores
+  propios, incluso dentro del mismo segundo. La marca de publicación no
+  se borra al devolver la entrada a borrador. SQLite serializa cambios,
+  comprobaciones y auditoría en una transacción.
+- El SEO editable incluye título, descripción y `noindex`. Se conservan
+  los campos omitidos, y se rechazan parámetros de publicación, fechas,
+  multimedia, páginas y otras herramientas. El perfil permite leer
+  exclusivamente sus propios borradores.
+- La auditoría SQLite registra creación, edición y reintentos con actor,
+  ID, revisión y nombres de campos. Las consultas y los rechazos quedan
+  en el registro del proceso, sin cuerpos, secretos ni tokens.
+
+Desde una copia desprendida de la rama en un entorno de staging,
+`bash tests/mcp-draft-pilot.sh /usr/bin/php8.3` ejecuta la suite con una
+base temporal y un servidor HTTP en loopback. GitHub Actions ejecuta
+esa misma suite sin red externa durante las pruebas. Comprueba la
+integridad de SQLite y las claves foráneas, recupera una copia aislada
+del borrador y compara artículos ajenos, páginas y filas de
+`site_publish`. La prueba del interruptor verifica HTTP 404 antes
+de habilitar, HTTP 200 para los metadatos cuando está habilitado,
+HTTP 401 sin token y HTTP 404 tras deshabilitar.
+
+#### Comprobación pendiente con un cliente real de staging
+
+La suite usa respuestas de introspección sintéticas para probar el
+filtro de autorización y revoca un vínculo real en la base temporal.
+El ensayo de caducidad y revocación que se hizo para el catálogo de
+lectura figura en su sección. Para validar el trayecto HTTPS del
+**nuevo perfil** se necesita el acceso administrativo de staging:
+
+1. Preparar en el realm `uw-mcp-staging` el cliente confidencial
+   `chatgpt-uw-draft-pilot-staging`, un usuario desechable y el cliente
+   de introspección con ID
+   `https://mcp-staging.carlosbarcelo.es/mcp/draft-pilot`. Adjuntar
+   `uw:read` y `uw:drafts:write` al cliente piloto únicamente.
+   Requerir Authorization Code con PKCE S256 y una URI de retorno
+   exacta, sin habilitar los flujos implícito, de contraseña ni de
+   cuentas de servicio para el cliente de ChatGPT. Configurar como
+   audiencia el recurso del piloto y confirmar que aparece también
+   en la introspección. Dejar los clientes existentes intactos.
+2. En un checkout separado, instalar datos sintéticos en un directorio
+   temporal `uw-mcp-pilot.XXXXXXXX/data`. Aplicar
+   `ops/contabo/mcp-draft-pilot.sql` únicamente a esa SQLite con claves
+   foráneas activas. Crear ahí una identidad CMS dedicada de rol editor
+   sin contraseña utilizable y un vínculo de nombre exacto
+   `MCP OAuth draft pilot staging`, ámbito local `read` y hash sin
+   secreto de acceso nativo asociado. Rellenar el ejemplo de
+   configuración privado con ese ID, el `sub` desechable y el secreto
+   de introspección. El permiso de escritura lo concede el ámbito
+   OAuth validado por el perfil.
+3. Servir el router en loopback con `UW_MCP_PILOT_HOME` y `UW_DATA`
+   apuntando a la carpeta temporal y su subdirectorio `data`. Si
+   se usa ChatGPT, configurar en el proxy de staging únicamente las
+   rutas exactas del recurso y sus metadatos, manteniendo el origen
+   TLS y el host de staging. Verificar los metadatos y el rechazo
+   de un token del perfil de lectura. Por el perfil nuevo, crear
+   un artículo sintético, consultarlo y editarlo con su revisión.
+4. Revocar la sesión o el vínculo exclusivamente del piloto y
+   comprobar el rechazo con el token anterior. Comprobar que la
+   credencial de lectura sigue operativa. Retirar el marcador
+   `enabled`, comprobar HTTP 404, retirar el proxy temporal y
+   eliminar la identidad y los clientes desechables o desactivarlos
+   si se conservan para trazabilidad. Registrar códigos, revisiones
+   e IDs de auditoría, sin credenciales.
+
+#### Desactivación y recuperación
+
+Retirar primero el marcador `enabled` de la instancia del piloto y
+cerrar sus rutas exclusivas. Revocar el vínculo local del piloto
+verificando conjuntamente su ID, nombre y sitio. Deshabilitar solo
+su cliente OAuth y terminar sus sesiones. Conservar SQLite y las
+filas de procedencia, claves y revisiones. Si una petición ya había
+entrado en la transacción, esperar su conclusión y revisar la auditoría
+antes de declarar cerrado el incidente.
+
+Para recuperar contenido, hacer una copia consistente de SQLite con
+su API de backup o `VACUUM INTO`, preservarla fuera del árbol
+servido y validar `integrity_check` y `foreign_key_check`.
+Inspeccionar el borrador y su historial en esa copia. Si hace falta
+corregir un cambio con el piloto todavía disponible, recuperar título,
+Markdown y SEO mediante una edición con la revisión vigente. Si está
+desactivado, preparar la recuperación puntual en una copia y revisarla
+con el operador del CMS antes de aplicarla. Una restauración completa
+de producción requiere autorización propia. No se debe reponer una
+fila de procedencia por ID si el borrador fue borrado o si el ID
+puede haberse reutilizado.
+
+#### Primera escritura real controlada, pendiente de autorización
+
+1. Cerrar la comprobación real del cliente OAuth de staging y el
+   registro de Pages. Preparar la entrada HTTPS de producción del
+   piloto en un proceso y ruta separados, inicialmente cerrados. Su
+   configuración deberá fijar emisor, audiencia, cliente y sitio
+   productivos del piloto, y denegar las credenciales de staging y
+   del catálogo productivo. El router de ensayo actual solo acepta
+   staging. Validar la candidata correspondiente sobre una copia
+   aislada con la versión activa del CMS.
+2. Con autorización, preparar una copia consistente reciente, anotar
+   el ID y la hora del último despliegue de producción en Pages, y
+   tomar una referencia de las filas publicadas y del estado del
+   publicador. Mantener el panel bajo Cloudflare Access y el
+   complemento vigente con su catálogo de solo lectura.
+3. Habilitar únicamente el perfil nuevo y conectarlo con una identidad
+   dedicada. Crear un único borrador acordado con una clave fija.
+   Consultar por ID, confirmar que está en `draft` y que su fecha de
+   publicación es nula, y aplicar una única edición acordada con la
+   revisión devuelta. Verificar la revisión, el resultado y la
+   auditoría. Reutilizar la clave original si se pierde la respuesta
+   a la creación.
+4. Contrastar las filas publicadas, el estado del publicador y el
+   despliegue de Pages contra la referencia. Desactivar y revocar el
+   perfil piloto al terminar la ventana, incluso si hay un fallo.
+   Mantener el borrador para revisión en el CMS conforme al flujo
+   editorial habitual.
