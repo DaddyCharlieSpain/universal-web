@@ -177,15 +177,13 @@ desde el acceso público. El instalador conserva la copia anterior
 de Nginx y la repone si falla una comprobación.
 
 La instalación cerrada no aplica la migración ni crea identidades,
-credenciales o borradores. La ejecución en Contabo y sus resultados
-deben registrarse separadamente.
+credenciales o borradores. La ejecución en Contabo se registra a continuación.
 
 El primer intento no pasó la línea base del lector. La consulta de
 metadatos en el origen devolvió HTTP 500 antes de validar o cambiar
 Nginx y antes de instalar los archivos del piloto. La consulta
 autenticada posterior de `post_list` desde ChatGPT también devolvió
-un error interno. La instalación cerrada permanece bloqueada hasta
-identificar la causa y recuperar la línea base del lector.
+un error interno. El instalador abortó antes de modificar el host.
 
 El diagnóstico del origen identificó `SQLITE_CANTOPEN` (código
 SQLite 14) en `app/core.php:67`. El usuario de PHP-FPM
@@ -196,16 +194,35 @@ metadatos devolvieron HTTP 200 y el MCP rechazó una petición
 anónima con HTTP 401. Una consulta autenticada `post_list`
 desde ChatGPT devolvió el artículo publicado esperado. La línea
 base de lectura quedó restablecida y la instalación cerrada
-puede reintentarse con la misma candidata validada.
+se verificó de nuevo al instalar la misma candidata validada.
+
+### Resultado de la instalación cerrada en Contabo
+
+La candidata `78b6997b567876b8578d4627b3521b2c157469f4` quedó
+instalada con su configuración deshabilitada y sin marcador de
+activación. Nginx validó la sintaxis antes y después de instalar las
+ubicaciones exactas, y PHP validó el endpoint y su configuración.
+
+| Comprobación | Resultado |
+| --- | --- |
+| Origen, POST del piloto | HTTP 404 |
+| Origen, GET de metadatos del piloto | HTTP 404 |
+| Acceso público, piloto y metadatos | HTTP 302 en ambas rutas |
+| Panel administrativo, acceso anónimo | HTTP 302 antes y después |
+| Metadatos y respuesta anónima del lector en el origen | `reader=UNCHANGED` |
+| Lectura autenticada posterior desde ChatGPT | `post_list` devolvió `mi-camino-direccion-automatizacion` |
+| Respaldo de Nginx en Contabo | `/root/uw-mcp-draft-closed.i1G3H8AK` |
+
+La instalación no aplicó la migración ni emitió credenciales de
+escritura. El marcador permanece ausente.
 
 ## Riesgos pendientes
 
-La prueba de copia validó el esquema y los datos observados con la
-huella de aplicación registrada. El ensayo prescindió de la
-configuración privada. Los permisos reales del pool PHP-FPM, la
-sintaxis de Nginx en el host, el comportamiento de Access y la ruta
-HTTPS deberán verificarse con el marcador ausente en la instalación
-autorizada. Quedan por provisionar las identidades y el vínculo
-independientes de producción y verificar ambos perfiles con
-credenciales distintas. Si cambia la huella activa o el esquema antes
-de instalar, repetir el ensayo de copia y revalidar el plan.
+La ruta pública del piloto redirige con HTTP 302. Antes de abrirlo,
+confirmar qué capa origina esa redirección y cómo accederán los
+clientes autorizados a las dos rutas exactas sin modificar la
+protección del panel. Si hace falta un cambio de Access, requiere
+autorización separada. También siguen pendientes la aprobación de la
+migración productiva y la creación de las identidades y el vínculo
+OAuth independientes. Cualquier primera escritura real requiere
+autorización específica.
