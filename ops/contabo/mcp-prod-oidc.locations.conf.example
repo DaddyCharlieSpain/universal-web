@@ -1,0 +1,31 @@
+# Candidate: include only in an isolated review server until approval.
+# This snippet belongs in server {}, with an HTTPS frontend and a closed default route.
+# Keep the existing Cloudflare Access rules in place during review.
+
+location = /.well-known/oauth-authorization-server/oidc-prod/realms/uw-mcp-prod {
+    include uw-mcp-prod-oidc-proxy.inc;
+    proxy_pass http://127.0.0.1:8280/oidc-prod/.well-known/oauth-authorization-server/realms/uw-mcp-prod;
+}
+
+location = /oidc-prod/realms/uw-mcp-prod/.well-known/openid-configuration {
+    include uw-mcp-prod-oidc-proxy.inc;
+    proxy_pass http://127.0.0.1:8280;
+}
+
+location ~ ^/oidc-prod/realms/uw-mcp-prod/protocol/openid-connect/(auth|token|token/introspect|certs|userinfo|revoke)$ {
+    include uw-mcp-prod-oidc-proxy.inc;
+    proxy_pass http://127.0.0.1:8280;
+}
+
+location ^~ /oidc-prod/realms/uw-mcp-prod/login-actions/ {
+    include uw-mcp-prod-oidc-proxy.inc;
+    proxy_pass http://127.0.0.1:8280;
+}
+
+location ^~ /oidc-prod/resources/ {
+    include uw-mcp-prod-oidc-proxy.inc;
+    proxy_pass http://127.0.0.1:8280;
+}
+
+# Deliberately no MCP locations in this snippet. In a review server,
+# the default location must return 404, including master and admin.
