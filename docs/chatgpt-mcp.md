@@ -674,3 +674,21 @@ El resultado complementa la copia R2 `2026-12-02_03-00-01`.
 Quedan pendientes la identidad OAuth y su recorrido HTTPS de
 producción, y la confirmación visual de la acción de rollback
 de Pages para `00fb5df1`.
+
+#### Confirmación del punto de retorno en Pages
+
+El administrador confirmó que el menú de `00fb5df1` ofrece
+**Rollback to this deployment**. El despliegue activo observado
+es `44cb2476`. La opción se verificó visualmente y no se ejecutó.
+Con esta comprobación, la restauración aislada de R2 y el archivo
+independiente del tema, queda documentada la evidencia de retorno
+previa a la prueba.
+
+Para preparar OAuth, provisionar primero la instancia privada de
+Keycloak productivo con persistencia independiente y el realm
+`uw-mcp-prod`. Crear allí el usuario dedicado, el cliente
+`chatgpt-uw-prod` y la credencial de introspección, sin reutilizar
+identidades de staging. Confirmar la URI exacta de retorno antes
+de habilitar el flujo de autorización. Conservar el servidor MCP
+productivo desactivado y la configuración candidata fuera del
+árbol servido durante esa preparación.
