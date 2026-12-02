@@ -937,8 +937,8 @@ puede haberse reutilizado.
    dedicada. Crear un único borrador acordado con una clave fija.
    Consultar por ID, confirmar que está en `draft` y que su fecha de
    publicación es nula, y verificar la revisión 1, el resultado y la
-   auditoría sin editar el borrador durante esta primera prueba. Reutilizar la clave original si se pierde la respuesta
-   a la creación.
+   auditoría sin editar el borrador durante esta primera prueba.
+   Reutilizar la clave original si se pierde la respuesta a la creación.
 4. Contrastar las filas publicadas, el estado del publicador y el
    despliegue de Pages contra la referencia. Desactivar y revocar el
    perfil piloto al terminar la ventana, incluso si hay un fallo.
@@ -950,14 +950,15 @@ puede haberse reutilizado.
 El complemento productivo de ChatGPT expuso exclusivamente
 `page_list`, `page_get`, `post_list` y `post_get`. La consulta
 autenticada `post_list` con límite 1 devolvió el registro publicado
-`mi-camino-direccion-automatizacion`. Es la comprobación de lectura
-previa al ejercicio de staging. La comprobación posterior se
-registrará después de ejecutar ese ejercicio.
+`mi-camino-direccion-automatizacion`. Se repitió la misma consulta
+tras el ensayo completo de staging y el catálogo productivo devolvió
+el mismo artículo. La sesión de ChatGPT seguía exponiendo únicamente
+las cuatro herramientas de lectura.
 
 El script `ops/contabo/mcp-draft-pilot-oauth.py` del commit
 `612760f609afbdc7e5dc5b499a6277cc53d76dc7` prepara el ensayo desde Contabo. La
 comprobación local de sintaxis y el intercambio OAuth simulado
-pasaron. El recorrido con Keycloak real sigue pendiente.
+pasaron antes de ejecutar el ensayo con Keycloak real.
 
 El primer ensayo en Contabo del 2 de diciembre terminó a las
 20:42:53 UTC con `HTTPError` antes de registrar el intercambio de
@@ -983,7 +984,23 @@ sesión del usuario de prueba y usa el endpoint de borrado por ID
 de sesión. Verifica después que el usuario no tiene sesiones
 y comprueba el rechazo del mismo token antes de que expire.
 
- El ensayo usa una SQLite sintética nueva,
+El ensayo completo con esa revisión se ejecutó el 2 de diciembre de
+2026 entre 20:49:43 y 20:50:01 UTC. Estas son las comprobaciones del
+operador de Contabo:
+
+| Paso | Resultado |
+| --- | --- |
+| Código de autorización PKCE S256 | HTTP 200 |
+| Introspección HTTPS | HTTP 200, `active=true`, audiencia, ámbitos e identidad correctos |
+| Primera escritura sintética | HTTP 200, borrador 1, auditoría 6 |
+| Aislamiento de contenido | Filas publicadas y publicador de la fixture sin cambios |
+| Revocación por ID de la sesión desechable | Sesión eliminada |
+| Introspección del mismo token revocado | HTTP 200, `active=false` |
+| Reutilización del token en el piloto antes de caducar | HTTP 401, sin cambios en la fixture |
+| Desactivación del piloto en staging | HTTP 404 |
+| Limpieza | Usuario y dos clientes desechables eliminados. Resultado global `OK` |
+
+El ensayo usa una SQLite sintética nueva,
 dos clientes y un usuario desechables del realm de staging.
 El inicio de sesión administrativo usa la cuenta de staging
 en el endpoint local habitual. Toda operación administrativa
@@ -997,8 +1014,7 @@ El ensayo registra el intercambio de código con PKCE S256,
 la audiencia y los ámbitos devueltos por introspección, una única
 creación sintética auditada, el cierre de sesión y el rechazo
 HTTP 401 antes de que caduque el token. Después verifica HTTP 404
-al apagar el piloto y retira los objetos temporales. Antes de
-cerrar, volver a consultar el catálogo productivo.
+al apagar el piloto y retira los objetos temporales.
 
 El historial de Cloudflare Pages se revisó el 2 de diciembre de
 2026 en el proyecto `carlos-barcelo-personal`. El despliegue
@@ -1015,8 +1031,8 @@ implementación». La opción se verificó sin ejecutar el rollback.
 
 #### Secuencia de la primera escritura autorizada
 
-La secuencia queda condicionada al cierre de staging y Pages y a
-la autorización productiva expresa. El router de ensayo bloquea
+El ensayo de staging y la comprobación de Pages están registrados.
+La ejecución de esta secuencia requiere autorización productiva expresa. El router de ensayo bloquea
 producción. La candidata productiva debe prepararse y pasar sus
 pruebas privadas antes de ejecutar el paso 1.
 
