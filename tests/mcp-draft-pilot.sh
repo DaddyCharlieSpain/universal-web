@@ -6,7 +6,9 @@ root=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
 fixture=$(mktemp -d "${TMPDIR:-/tmp}/uw-mcp-pilot.XXXXXXXX")
 server=
 cleanup() {
+    local status=$?
     if [[ -n "$server" ]]; then kill "$server" 2>/dev/null || true; wait "$server" 2>/dev/null || true; fi
+    if [[ "$status" != 0 && -f "$fixture/http.log" ]]; then tail -n 25 "$fixture/http.log" >&2; fi
     rm -rf -- "$fixture"
 }
 trap cleanup EXIT
@@ -27,7 +29,9 @@ port=${UW_PILOT_TEST_PORT:-18931}
 "$php_bin" -S "127.0.0.1:$port" "$root/ops/contabo/mcp-draft-pilot-router.php" > "$fixture/http.log" 2>&1 &
 server=$!
 http() {
-    curl --noproxy '*' -sS --max-time 2 -o "$fixture/http.body" -w '%{http_code}' +        -H 'Host: mcp-staging.carlosbarcelo.es' "${@:2}" "http://127.0.0.1:$port$1"
+    local target="http://127.0.0.1:$port$1"
+    shift
+    curl --noproxy '*' -sS --max-time 2 -o "$fixture/http.body" -w '%{http_code}' -H 'Host: mcp-staging.carlosbarcelo.es' "$@" "$target"
 }
 metadata=/.well-known/oauth-protected-resource/mcp/draft-pilot
 status=
