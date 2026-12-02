@@ -945,3 +945,77 @@ puede haberse reutilizado.
    perfil piloto al terminar la ventana, incluso si hay un fallo.
    Mantener el borrador para revisión en el CMS conforme al flujo
    editorial habitual.
+
+#### Cierre externo del 2 de diciembre de 2026
+
+El complemento productivo de ChatGPT expuso exclusivamente
+`page_list`, `page_get`, `post_list` y `post_get`. La consulta
+autenticada `post_list` con límite 1 devolvió el registro publicado
+`mi-camino-direccion-automatizacion`. Es la comprobación de lectura
+previa al ejercicio de staging. La comprobación posterior se
+registrará después de ejecutar ese ejercicio.
+
+El script `ops/contabo/mcp-draft-pilot-oauth.py` del commit
+`612760f609afbdc7e5dc5b499a6277cc53d76dc7` prepara el ensayo desde Contabo. La
+comprobación local de sintaxis y el intercambio OAuth simulado
+pasaron. El recorrido con Keycloak real y el historial de Pages
+siguen pendientes. El ensayo usa una SQLite sintética nueva,
+dos clientes y un usuario desechables del realm de staging.
+El inicio de sesión administrativo usa la cuenta de staging
+en el endpoint local habitual. Toda operación administrativa
+sobre clientes, ámbitos y usuarios queda fijada a
+`uw-mcp-staging`. Aborta ante IDs de cliente existentes y
+retira únicamente los objetos que ha creado. Los datos
+privados de prueba permanecen en memoria o en un directorio
+temporal con permisos privados.
+
+El ensayo registra el intercambio de código con PKCE S256,
+la audiencia y los ámbitos devueltos por introspección, una única
+creación sintética auditada, el cierre de sesión y el rechazo
+HTTP 401 antes de que caduque el token. Después verifica HTTP 404
+al apagar el piloto y retira los objetos temporales. Antes de
+cerrar, volver a consultar el catálogo productivo. Para Pages,
+registrar el ID y la fecha UTC del despliegue activo y el último
+despliegue productivo exitoso anterior con opción de rollback.
+Comparar el historial con la ventana de los ensayos y los commits
+del piloto. El último punto de retorno histórico confirmado era
+`00fb5df1`, con `44cb2476` activo en la revisión anterior.
+
+#### Secuencia de la primera escritura autorizada
+
+La secuencia queda condicionada al cierre de staging y Pages y a
+la autorización productiva expresa. El router de ensayo bloquea
+producción. La candidata productiva debe prepararse y pasar sus
+pruebas privadas antes de ejecutar el paso 1.
+
+1. Con la ruta de escritura cerrada, apuntar la candidata a la
+   versión verificada del CMS y aplicar la migración del piloto en
+   una copia consistente. Anotar revisión de código, copia SQLite,
+   estado del publicador, hash de filas publicadas, despliegue activo
+   de Pages y estado de Access. Verificar 404 para la ruta cerrada.
+   Preparar el mecanismo independiente de cierre y su revocación
+   sin afectar al complemento de lectura.
+2. En la ventana autorizada, aplicar la migración revisada y
+   habilitar solo la ruta y los metadatos exactos del nuevo perfil.
+   Verificar 401 sin token, rechazo del token del catálogo de lectura
+   y catálogo exacto `draft_create`, `draft_get`, `draft_update`
+   con la identidad exclusiva. Verificar Access en el panel.
+3. Enviar **solo** `draft_create`, una vez, con el título y Markdown
+   acordados, `seo.noindex=true` y una clave aleatoria de 16 a 80
+   caracteres registrada antes de solicitar la creación. Obtener
+   el ID y exigir revisión 1. Si se pierde la respuesta, usar los
+   mismos campos y la misma clave para recuperar el resultado.
+4. Consultar con `draft_get` por ID. En SQLite con apertura
+   `mode=ro`, verificar `status='draft'`, `published_at IS NULL`,
+   revisión 1 y un único evento de creación con el mismo ID.
+   Contrastar título, Markdown y SEO con la solicitud. Verificar
+   que filas publicadas, estado del publicador y despliegue de Pages
+   coinciden con la referencia.
+5. Ante cualquier fallo, detener las solicitudes. Retirar el
+   marcador, cerrar por completo las rutas del piloto, revocar el
+   vínculo local por ID, nombre y sitio, y terminar las sesiones
+   únicamente de ese cliente. Verificar 404 y que el catálogo de
+   lectura sigue funcionando. Hacer el mismo cierre al terminar la
+   prueba aunque sea satisfactoria. Preservar el borrador y la
+   auditoría. Una eventual restauración requiere autorización
+   separada.
