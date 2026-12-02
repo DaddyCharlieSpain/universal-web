@@ -957,7 +957,19 @@ registrará después de ejecutar ese ejercicio.
 El script `ops/contabo/mcp-draft-pilot-oauth.py` del commit
 `612760f609afbdc7e5dc5b499a6277cc53d76dc7` prepara el ensayo desde Contabo. La
 comprobación local de sintaxis y el intercambio OAuth simulado
-pasaron. El recorrido con Keycloak real sigue pendiente. El ensayo usa una SQLite sintética nueva,
+pasaron. El recorrido con Keycloak real sigue pendiente.
+
+El primer ensayo en Contabo del 2 de diciembre terminó a las
+20:42:53 UTC con `HTTPError` antes de registrar el intercambio de
+código. Keycloak eliminó correctamente el usuario y ambos clientes
+desechables. El estado HTTP del fallo inicial es desconocido. La
+revisión `68bbf983c599293d0142f333a7bab35321df09c8` canaliza el intercambio PKCE por el
+listener de staging en loopback con el host y esquema HTTPS
+habituales, conserva la introspección HTTPS externa del piloto y
+registra el código HTTP de cada paso sin exponer cuerpos ni secretos.
+La prueba local con respuestas sintéticas verificó la cookie de sesión,
+el estado de retorno y el verificador S256.
+ El ensayo usa una SQLite sintética nueva,
 dos clientes y un usuario desechables del realm de staging.
 El inicio de sesión administrativo usa la cuenta de staging
 en el endpoint local habitual. Toda operación administrativa
