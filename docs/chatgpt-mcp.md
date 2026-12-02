@@ -692,3 +692,31 @@ identidades de staging. Confirmar la URI exacta de retorno antes
 de habilitar el flujo de autorización. Conservar el servidor MCP
 productivo desactivado y la configuración candidata fuera del
 árbol servido durante esa preparación.
+
+#### OAuth de producción preparado y probado en privado
+
+El 2 de diciembre se creó PostgreSQL 16 `uwmcp`, ligado a
+`127.0.0.1:55432`, y la base y rol `uw_keycloak_prod`.
+Keycloak 26.8.2 usa esa base y una unidad separada, con
+`PrivateTmp=true` y listener en loopback en el puerto 8280.
+El realm `uw-mcp-prod` y el ámbito `uw:read` ya existen.
+El usuario dedicado y los clientes de ChatGPT e introspección
+siguen deshabilitados. El administrador de arranque es temporal.
+
+En Contabo, la revisión `2ab5acd` del ensayo HTTPS privado
+pasó Nginx, los metadatos RFC 8414 y OIDC, el emisor exacto y
+PKCE S256. El proxy temporal devolvió 404 para el panel, el realm
+master, el MCP nativo, el MCP de ChatGPT y la URL de SQLite.
+El resultado acredita el proxy en loopback. La prueba no abrió
+rutas en Cloudflare, no conectó ChatGPT a producción y no probó
+un token del usuario productivo.
+
+Antes de la primera conexión real, registrar la URI de retorno
+exacta de ChatGPT, configurar la audiencia y el enlace local de
+solo lectura, y validar el trayecto HTTPS externo con autorización
+de activación. Comprobar el 401 sin token, las cuatro herramientas
+del catálogo y el rechazo de borradores y escritura. Antes de
+conectar ChatGPT, comprobar que el panel y las rutas privadas
+siguen bajo Cloudflare Access. La prueba puede detenerse cerrando
+las rutas MCP, deshabilitando el endpoint y revocando el cliente
+de prueba. No se requiere cambiar DNS, Pages ni el publicador.
