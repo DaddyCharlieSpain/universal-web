@@ -577,3 +577,20 @@ sigue disponible. Volver al árbol anterior si falla la versión del
 CMS. Restaurar SQLite solo ante una incidencia de datos y con la
 copia verificada. Usar el rollback de Pages únicamente si la web
 estática se vio afectada. La primera prueba MCP no ejecuta Wrangler.
+
+### Reanudación del 2 de diciembre de 2026
+
+La revisión de código `f9dcf91` seguía en la rama de integración
+y `main` estaba en `6eea7c7`. GitHub mostraba el PR #1 del publicador
+genérico abierto y ningún PR MCP abierto. La consulta autenticada
+al complemento original devolvió el borrador sintético del
+laboratorio con URL localhost. Eso confirma que el recorrido
+de lectura de staging seguía operativo. No se repitió el ensayo
+de caducidad y revocación del 25 de noviembre.
+
+Sigue pendiente la comprobación administrativa de la revisión
+instalada, origen y restauración aislada de una copia reciente,
+despliegues productivos de Pages y provisión OAuth exclusiva de
+producción. El perfil publicado está probado con datos sintéticos.
+No hay evidencia de que se haya activado o validado en producción
+y esta revisión no lo despliega.
