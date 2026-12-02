@@ -13,9 +13,9 @@ const MCP_CHATGPT_TOOLS = [
     'media_list', 'seo_audit', 'seo_analyze',
 ];
 
-function mcp_chatgpt_config(): ?array
+function mcp_chatgpt_config(?array $cfg = null): ?array
 {
-    $cfg = config('chatgpt_mcp');
+    $cfg ??= config('chatgpt_mcp');
     if (!is_array($cfg) || ($cfg['enabled'] ?? false) !== true) return null;
     foreach (['host', 'issuer', 'introspection_url', 'introspection_id', 'introspection_secret', 'client_id', 'subject', 'site_slug'] as $key) {
         if (!is_string($cfg[$key] ?? null) || $cfg[$key] === '') return null;
@@ -275,10 +275,10 @@ function mcp_chatgpt_rate_limit(string $ip, int $now): bool
     }
 }
 
-function mcp_chatgpt_handle(string $path, string $method): void
+function mcp_chatgpt_handle(string $path, string $method, ?array $config = null): void
 {
     header('Cache-Control: no-store');
-    $cfg = mcp_chatgpt_config();
+    $cfg = mcp_chatgpt_config($config);
     if (!$cfg || request_host() !== $cfg['host']) {
         json_response(['error' => 'Not found'], 404);
         return;
