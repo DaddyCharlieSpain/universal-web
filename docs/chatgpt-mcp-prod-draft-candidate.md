@@ -29,7 +29,28 @@ productivos todavía no se han provisionado.
   [documentado](chatgpt-mcp.md#cierre-externo-del-2-de-diciembre-de-2026).
   No se volvió a emitir un token de staging.
 
-## Ensayo pendiente en Contabo
+## Ensayo privado en Contabo
+
+El operador ejecutó el ensayo el 2 de diciembre de 2026 con el commit
+fijado `78b6997b567876b8578d4627b3521b2c157469f4`. La salida fue:
+
+| Comprobación | Resultado |
+| --- | --- |
+| Ruta activa | `/var/www/universal-web` |
+| Versión y esquema | Universal Web 0.5.1, SQLite 15 |
+| Huella SHA-256 del manifiesto de `app/` | `feb619ee962bfaa2901b704f98ef58992b03a1ae344bfd86ebdfcf1cb18957ae` |
+| Comparación con `/opt/universal-web/releases/0.5.1/app` | Coincidencia completa del manifiesto |
+| Commit de la instalación activa | Sin metadatos Git disponibles |
+| Copia SQLite inicial | `production_copy=OK sqlite=OK foreign_keys=OK schema=15` |
+| PHP de la candidata | Sintaxis válida en bootstrap, módulo, endpoint, configuración de ejemplo y suite |
+| Datos originales de la copia | Artículos y filas del publicador intactos |
+| Pruebas sobre la copia migrada | Permisos, concurrencia, reintentos, rollback, revocación local, auditoría, publicador, integridad y recuperación superados |
+| Resultado | `prod_draft_private_check=OK migration=COPY_ONLY controls=OK recovery=OK` |
+
+La huella identifica el árbol de aplicación desplegado observado. El
+ensayo no permite atribuirle un commit Git original concreto. La prueba
+ejecutó escrituras sintéticas exclusivamente dentro de la copia.
+
 
 En el host, ejecutar `ops/contabo/mcp-prod-draft-private-check.sh` desde
 un checkout desprendido de la candidata, como operador sin privilegios
@@ -143,10 +164,12 @@ fuera de esta operación.
 
 ## Riesgos pendientes
 
-Hasta recibir el resultado de Contabo, la revisión exacta y la
-compatibilidad con la copia de su SQLite siguen pendientes. El ensayo
-de copia usa el esquema y datos reales sin leer la configuración
-privada. La comprobación de permisos del pool, configuración de
-Nginx y enrutamiento HTTPS de la candidata se hará cerrada cuando
-se autorice instalar. El procedimiento conserva el cierre del piloto
-como control principal si alguna de esas verificaciones falla.
+La prueba de copia validó el esquema y los datos observados con la
+huella de aplicación registrada. El ensayo prescindió de la
+configuración privada. Los permisos reales del pool PHP-FPM, la
+sintaxis de Nginx en el host, el comportamiento de Access y la ruta
+HTTPS deberán verificarse con el marcador ausente en la instalación
+autorizada. Quedan por provisionar las identidades y el vínculo
+independientes de producción y verificar ambos perfiles con
+credenciales distintas. Si cambia la huella activa o el esquema antes
+de instalar, repetir el ensayo de copia y revalidar el plan.
