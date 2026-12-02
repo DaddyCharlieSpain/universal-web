@@ -843,6 +843,16 @@ del borrador y compara artículos ajenos, páginas y filas de
 de habilitar, HTTP 200 para los metadatos cuando está habilitado,
 HTTP 401 sin token y HTTP 404 tras deshabilitar.
 
+La ejecución [46963897423](https://github.com/DaddyCharlieSpain/universal-web/actions/runs/46963897423)
+del commit `786af1489e7cf4eade38c8b2067a8cc3807e6f6a` terminó
+correctamente en PHP 8.3.6. El job registró las comprobaciones de
+permisos, concurrencia, reintentos, rollback, revocación del vínculo,
+publicador, SQLite y apagado HTTP. Fue el único workflow del commit y
+la prueba se ejecutó en un espacio de red con solo loopback. Las filas
+del publicador sintético coincidieron antes y después. El historial de
+despliegues del panel de Cloudflare Pages está pendiente de verificación
+con una sesión autenticada.
+
 #### Comprobación pendiente con un cliente real de staging
 
 La suite usa respuestas de introspección sintéticas para probar el
