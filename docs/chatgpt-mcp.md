@@ -969,6 +969,20 @@ habituales, conserva la introspección HTTPS externa del piloto y
 registra el código HTTP de cada paso sin exponer cuerpos ni secretos.
 La prueba local con respuestas sintéticas verificó la cookie de sesión,
 el estado de retorno y el verificador S256.
+
+El segundo ensayo, commit `68bbf98`, confirmó en Contabo a las
+20:46:40 UTC del 2 de diciembre el intercambio S256 HTTP 200 y
+la introspección HTTPS HTTP 200 con token activo, audiencia,
+ámbitos e identidad válidos. La creación autenticada devolvió
+HTTP 200 para el borrador sintético 1 y el evento de auditoría 6.
+Las filas publicadas y el publicador de la fixture no cambiaron.
+La orden administrativa de cierre falló antes de comprobar el
+rechazo del token. Los tres objetos temporales se eliminaron.
+La revisión `c6284caa16f11991e799c0bf05c6124a962ad429` identifica la única
+sesión del usuario de prueba y usa el endpoint de borrado por ID
+de sesión. Verifica después que el usuario no tiene sesiones
+y comprueba el rechazo del mismo token antes de que expire.
+
  El ensayo usa una SQLite sintética nueva,
 dos clientes y un usuario desechables del realm de staging.
 El inicio de sesión administrativo usa la cuenta de staging
