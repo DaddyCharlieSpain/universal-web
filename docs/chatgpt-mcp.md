@@ -629,3 +629,38 @@ un commit de toda la instalación.
 Quedan por confirmar la opción de rollback de `00fb5df1` en Pages
 y la provisión y validación del OAuth exclusivo de producción. Esta
 comprobación no activa el MCP.
+
+#### Preparación del retorno y de OAuth productivo
+
+El preflight `ops/contabo/mcp-production-preflight.sh` crea una copia
+privada del tema activo fuera del árbol web, la compara contra el
+origen y registra SHA-256. También informa del estado de Nginx y
+PHP-FPM y comprueba extensiones en PHP CLI. No lee la configuración
+privada ni modifica servicios. Conservar su salida y archivo junto
+a la referencia de la copia R2 restaurada. El instalador de la
+candidata y esta comprobación son operaciones separadas.
+
+Configuración prevista para la primera prueba, con valores a
+provisionar durante la preparación administrativa:
+
+| Campo | Valor previsto |
+| --- | --- |
+| `enabled` | `false` hasta autorizar la activación |
+| `host` | `cms.carlosbarcelo.es` |
+| `issuer` | URL HTTPS exacta que anuncie el realm exclusivo `uw-mcp-prod` |
+| `introspection_url` | Endpoint HTTPS de introspección de ese realm |
+| `introspection_id` / `introspection_secret` | Cliente confidencial propio y secreto privado; la audiencia del token debe incluir el recurso MCP y el cliente de introspección |
+| `client_id` | `chatgpt-uw-prod`, código de autorización con PKCE S256 y callback exacto de ChatGPT |
+| `subject` | ID del usuario dedicado del realm productivo |
+| `site_slug` / `token_id` | Sitio seleccionado y enlace local OAuth a un token `read` vigente, de un editor de ese sitio |
+| `published_catalog` | `true` |
+| `drafts_enabled` / `draft_media_enabled` | `false` |
+
+La configuración productiva real, las políticas Access y el
+endpoint no se han aplicado. Antes de activar, confirmar en una
+prueba privada que el realm anuncia emisor y PKCE correctos, el
+cliente pide solo `uw:read` como ámbito editorial y el catálogo
+solo devuelve las cuatro operaciones autorizadas. Probar que
+`/admin/` y las rutas privadas siguen bajo Access y que tanto
+el origen como Cloudflare rechazan rutas no permitidas. No
+aplicar una excepción general al host.
