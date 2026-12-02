@@ -6,6 +6,7 @@ from getpass import getpass
 import json
 from pathlib import Path
 import re
+import subprocess
 import time
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlsplit
@@ -91,6 +92,25 @@ def payload(app):
     return body
 
 
+def edge_response(method, path):
+    command = ["curl", "--disable", "--silent", "--show-error", "--max-time", "10",
+               "--request", method, "--output", "/dev/null", "--dump-header", "-"]
+    if method == "POST":
+        command.extend(("--header", "Content-Length: 0"))
+    result = subprocess.run(command + [f"https://{HOST}{path}"], capture_output=True, text=True)
+    if result.returncode:
+        return f"curl_{result.returncode}", {}
+    status, headers = "missing", {}
+    for line in result.stdout.splitlines():
+        match = re.match(r"^HTTP/[\d.]+\s+(\d{3})\b", line)
+        if match:
+            status, headers = int(match[1]), {}
+        elif ":" in line:
+            key, value = line.split(":", 1)
+            headers[key.lower()] = value.strip()
+    return status, headers
+
+
 def edge_status(public):
     for method, path, expected in (
         ("POST", PILOT, 404 if public else 302),
@@ -103,25 +123,23 @@ def edge_status(public):
         ("GET", META + "/mcp/chatgpt", 200),
     ):
         for attempt in range(3):
-            try:
-                with request(f"https://{HOST}{path}", method) as response:
-                    challenge = response.headers.get("WWW-Authenticate", "").lower()
-                    location = urlsplit(response.headers.get("Location", ""))
-                    valid = response.code == expected
-                    if expected == 302:
-                        valid &= location.scheme == "https" and location.hostname == LOGIN_HOST and challenge.startswith("cloudflare-access")
-                    if expected == 401:
-                        valid &= challenge.startswith("bearer") and "uw:read" in challenge
-                    if expected == 404:
-                        valid &= not location.netloc and "no-store" in response.headers.get("Cache-Control", "").lower()
-                    actual = response.code
-            except (TimeoutError, URLError):
-                actual, valid = "timeout", False
+            actual, headers = edge_response(method, path)
+            challenge = headers.get("www-authenticate", "").lower()
+            location = urlsplit(headers.get("location", ""))
+            valid = actual == expected
+            if expected == 302:
+                valid &= location.scheme == "https" and location.hostname == LOGIN_HOST and challenge.startswith("cloudflare-access")
+            if expected == 401:
+                valid &= challenge.startswith("bearer") and "uw:read" in challenge
+            if expected == 404:
+                valid &= not location.netloc and "no-store" in headers.get("cache-control", "").lower()
             if valid:
                 break
             if attempt < 2:
                 time.sleep(2)
-        print(f"edge {method} {path} http={actual}", flush=True)
+        ray = headers.get("cf-ray", "")
+        ray = ray if re.fullmatch(r"[a-zA-Z0-9-]{1,48}", ray) else "-"
+        print(f"edge {method} {path} http={actual} cf_ray={ray}", flush=True)
         require(valid, f"unexpected_edge_response path={path}")
 
 
