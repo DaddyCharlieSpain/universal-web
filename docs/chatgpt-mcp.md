@@ -957,8 +957,7 @@ registrará después de ejecutar ese ejercicio.
 El script `ops/contabo/mcp-draft-pilot-oauth.py` del commit
 `612760f609afbdc7e5dc5b499a6277cc53d76dc7` prepara el ensayo desde Contabo. La
 comprobación local de sintaxis y el intercambio OAuth simulado
-pasaron. El recorrido con Keycloak real y el historial de Pages
-siguen pendientes. El ensayo usa una SQLite sintética nueva,
+pasaron. El recorrido con Keycloak real sigue pendiente. El ensayo usa una SQLite sintética nueva,
 dos clientes y un usuario desechables del realm de staging.
 El inicio de sesión administrativo usa la cuenta de staging
 en el endpoint local habitual. Toda operación administrativa
@@ -973,12 +972,20 @@ la audiencia y los ámbitos devueltos por introspección, una única
 creación sintética auditada, el cierre de sesión y el rechazo
 HTTP 401 antes de que caduque el token. Después verifica HTTP 404
 al apagar el piloto y retira los objetos temporales. Antes de
-cerrar, volver a consultar el catálogo productivo. Para Pages,
-registrar el ID y la fecha UTC del despliegue activo y el último
-despliegue productivo exitoso anterior con opción de rollback.
-Comparar el historial con la ventana de los ensayos y los commits
-del piloto. El último punto de retorno histórico confirmado era
-`00fb5df1`, con `44cb2476` activo en la revisión anterior.
+cerrar, volver a consultar el catálogo productivo.
+
+El historial de Cloudflare Pages se revisó el 2 de diciembre de
+2026 en el proyecto `carlos-barcelo-personal`. El despliegue
+productivo activo era `e4886e7b-f757-4b23-82d0-274a3be29a89`,
+con estado `success` y registro de despliegue a las
+`2026-12-02T18:47:05.824561Z`. Pages muestra
+`DaddyCharlieSpain/Personal`, rama `main`, como origen. Ese
+despliegue precede a la primera ejecución del piloto en GitHub
+Actions, iniciada después de las 20:26 UTC. No aparecían
+despliegues posteriores en el historial consultado. El menú del
+despliegue productivo anterior,
+`44cb2476-61d5-4f2b-9dc8-72fa52364ad3`, ofrecía «Revertir a esta
+implementación». La opción se verificó sin ejecutar el rollback.
 
 #### Secuencia de la primera escritura autorizada
 
