@@ -607,3 +607,25 @@ el UUID completo se puede consultar en Details si se usa la API.
 El panel indica implementaciones automáticas en pausa. La captura
 identifica los candidatos de rollback. No se ejecutó ningún rollback y
 no se comprobó el menú de acciones del despliegue.
+
+#### Restauración aislada de la copia productiva del 2 de diciembre
+
+Contabo sirvió Universal Web 0.5.1 desde `/var/www/universal-web`,
+con esquema declarado 15. `app/core.php` y `app/bootstrap.php`
+coincidieron byte a byte con la release instalada 0.5.1. El árbol
+activo carecía de Git, por lo que esta comprobación no identifica
+un commit de toda la instalación.
+
+- Copia R2 `2026-12-02_03-00-01`. El monitor registró éxito a las
+  03:00:09 CET. `rclone check --download` verificó los tres objetos
+  sin diferencias. La configuración recuperada coincidió con el
+  archivo activo sin cargarlo ni mostrarlo.
+- Ensayo en directorio privado: `restore=OK source_schema=15
+  target_schema=15 sqlite=OK media=OK theme=OK`. El tema se tomó
+  del árbol activo, ya que el conjunto R2 de tres objetos no lo
+  incluye. No se arrancó el CMS recuperado ni se escribió en producción.
+  Conservar una copia independiente del tema para un rollback completo.
+
+Quedan por confirmar la opción de rollback de `00fb5df1` en Pages
+y la provisión y validación del OAuth exclusivo de producción. Esta
+comprobación no activa el MCP.
