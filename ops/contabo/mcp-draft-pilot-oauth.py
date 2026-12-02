@@ -8,6 +8,7 @@ import base64
 import json
 import os
 from pathlib import Path
+import re
 import runpy
 import secrets
 import shutil
@@ -289,7 +290,19 @@ def main():
                 require(len(audit) == 1, "pilot_audit_missing")
             log("pilot_audit", post_id=post["id"], event_id=audit[0][0], published="UNCHANGED", publisher="UNCHANGED")
 
-            admin("create", f"users/{user_id}/logout", "-n")
+            user_sessions = f"users/{user_id}/sessions"
+            sessions = json.loads(admin("get", user_sessions))
+            require(len(sessions) == 1, "disposable_session_not_unique")
+            session = sessions[0]
+            session_id = session.get("id", "")
+            token_session = claims.get("sid") or claims.get("session_state")
+            require(session.get("userId") == user_id
+                    and re.fullmatch(r"[a-zA-Z0-9_-]{1,128}", session_id) is not None
+                    and (token_session is None or token_session == session_id),
+                    "disposable_session_identity_mismatch")
+            admin("delete", f"sessions/{session_id}")
+            require(json.loads(admin("get", user_sessions)) == [], "disposable_session_not_removed")
+            log("disposable_session_revocation", removed="OK")
             status, revoked = inspect(token)
             log("revoked_session_introspection", http=status, active=revoked.get("active"))
             require(status == 200 and revoked.get("active") is False, "revoked_session_still_active")
