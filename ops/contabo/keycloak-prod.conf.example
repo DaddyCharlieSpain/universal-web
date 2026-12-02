@@ -1,0 +1,19 @@
+# Candidate only. Supply DB credentials through a private service configuration.
+db=postgres
+db-url=jdbc:postgresql://127.0.0.1:55432/uw_keycloak_prod
+db-username=uw_keycloak_prod
+
+# TLS is terminated by the approved reverse proxy. Keep both listeners private.
+http-enabled=true
+http-host=127.0.0.1
+http-port=8280
+http-management-host=127.0.0.1
+http-management-port=9280
+http-relative-path=/oidc-prod
+
+hostname=https://cms.carlosbarcelo.es/oidc-prod
+hostname-strict=true
+proxy-headers=xforwarded
+proxy-trusted-addresses=127.0.0.1/32
+cache=local
+features=resource-indicators
