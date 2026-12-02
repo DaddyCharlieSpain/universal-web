@@ -594,3 +594,16 @@ despliegues productivos de Pages y provisión OAuth exclusiva de
 producción. El perfil publicado está probado con datos sintéticos.
 No hay evidencia de que se haya activado o validado en producción
 y esta revisión no lo despliega.
+
+#### Evidencia de Cloudflare Pages del 2 de diciembre de 2026
+
+El panel del proyecto `carlos-barcelo-personal` muestra como Production
+activo `44cb2476` en la rama `main`. El despliegue productivo exitoso
+inmediatamente anterior y aún listado es `00fb5df1`, candidato principal
+de retorno. El despliegue `5e76f5ba` también sigue listado como Production
+exitoso. Los valores son los prefijos visibles en las URLs de despliegue;
+el UUID completo se puede consultar en Details si se usa la API.
+
+El panel indica implementaciones automáticas en pausa. La captura
+identifica los candidatos de rollback. No se ejecutó ningún rollback y
+no se comprobó el menú de acciones del despliegue.
