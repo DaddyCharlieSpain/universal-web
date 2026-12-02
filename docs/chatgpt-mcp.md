@@ -936,9 +936,8 @@ puede haberse reutilizado.
 3. Habilitar únicamente el perfil nuevo y conectarlo con una identidad
    dedicada. Crear un único borrador acordado con una clave fija.
    Consultar por ID, confirmar que está en `draft` y que su fecha de
-   publicación es nula, y aplicar una única edición acordada con la
-   revisión devuelta. Verificar la revisión, el resultado y la
-   auditoría. Reutilizar la clave original si se pierde la respuesta
+   publicación es nula, y verificar la revisión 1, el resultado y la
+   auditoría sin editar el borrador durante esta primera prueba. Reutilizar la clave original si se pierde la respuesta
    a la creación.
 4. Contrastar las filas publicadas, el estado del publicador y el
    despliegue de Pages contra la referencia. Desactivar y revocar el
